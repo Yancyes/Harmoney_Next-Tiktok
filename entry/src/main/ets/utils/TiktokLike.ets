@@ -7,12 +7,16 @@ import { preferences } from '@kit.ArkData'
 /**
  * 点赞仓库 持久化已点赞的视频 供"喜欢"列表展示*/
 export class TiktokLike {
-  private static storeName = 'TiktokLike-Store'
+  private static storeName: string = 'TiktokLike-Store'
+  private static store?: P
+  private static likedIds?: Set<string>
 
   private static getStore(): P {
-    return preferences.getPreferencesSync(AppEnv.context!, {
-      name: TiktokLike.storeName
-    })
+    if (!TiktokLike.store) {
+      const options: preferences.Options = { name: TiktokLike.storeName }
+      TiktokLike.store = preferences.getPreferencesSync(AppEnv.context!, options)
+    }
+    return TiktokLike.store
   }
 
   /**
@@ -28,7 +32,10 @@ export class TiktokLike {
    * @param awemeId 视频id
    */
   static isLiked(awemeId: string): boolean {
-    return TiktokLike.getLikeData().some(item => item.aweme_id === awemeId)
+    if (!TiktokLike.likedIds) {
+      TiktokLike.likedIds = new Set<string>(TiktokLike.getLikeData().map((item: mediaType) => item.aweme_id))
+    }
+    return TiktokLike.likedIds.has(awemeId)
   }
 
   /**
@@ -50,6 +57,8 @@ export class TiktokLike {
       }
     }
     store.putSync(Constants.GLOBAL_VIDEO_LIKE, JSON.stringify(list))
+    // 在异步落盘前同步更新索引，避免连续点赞时读到旧状态
+    TiktokLike.likedIds = new Set<string>(list.map((video: mediaType) => video.aweme_id))
     await store.flush()
   }
 }
